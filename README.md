@@ -25,39 +25,71 @@ The Lean library keeps the SearchLib namespace. Use it in place of the upstream 
 
 ## Benchmarks
 
-At one million items, SearchLib took 22.66 seconds to process 60 edits.
-BetterSearchLib took 4.17 seconds. Both showed exactly the same results,
-so we’ve taken the liberty of returning the other 18.49 seconds to the user.
+On a million items, the first 12 edits took **116 ms** with the new
+launcher, 798 ms with our previous array version and 4.19 seconds
+with SearchLib. That’s **6.91× faster than our previous version** and
+**36.21× faster than upstream** on the first pass.
 
-Each row compares the original list implementation with BetterSearchLib on
-the same synthetic index. Times are medians in **milliseconds**. The edit
-columns cover the entire sequence of 60 query changes. All 30 paired runs
-returned identical screen IDs after every edit.
+The original library promises your result won’t disappear while you type.
+We’ve extended that courtesy to your afternoon.
 
-| Items | List load | Array load | Load speedup | List edits | Array edits | Edit speedup |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,000 | 1.82 | 0.81 | 2.24× | 7.97 | 1.78 | **4.47×** |
-| 10,000 | 12.09 | 6.48 | 1.87× | 67.96 | 17.53 | **3.88×** |
-| 50,000 | 54.22 | 28.16 | 1.93× | 694.09 | 82.82 | **8.38×** |
-| 100,000 | 108.29 | 56.98 | 1.90× | 1,846.71 | 250.53 | **7.37×** |
-| 500,000 | 763.27 | 375.19 | 2.03× | 11,285.28 | 2,294.89 | **4.92×** |
-| 1,000,000 | 1,403.68 | 635.19 | 2.21× | 22,656.36 | 4,165.35 | **5.44×** |
+### First 12 edits
+
+Each process starts with an empty search history. These numbers include a
+miss, backspacing, a Unicode search and a reset. All times are median
+**milliseconds** for the whole sequence, lower is better.
+
+| Items | SearchLib | Previous array | Current | vs. previous | vs. SearchLib |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.96 | 0.31 | 0.13 | 2.44× | 7.54× |
+| 10,000 | 10.05 | 2.74 | 0.75 | 3.64× | 13.37× |
+| 50,000 | 140.67 | 25.19 | 4.42 | 5.71× | 31.86× |
+| 100,000 | 356.15 | 57.85 | 10.20 | 5.67× | 34.93× |
+| 500,000 | 2,072.62 | 377.80 | 55.32 | 6.83× | 37.47× |
+| 1,000,000 | 4,186.86 | 798.42 | 115.61 | 6.91× | 36.21× |
+
+### 60 edits with repeats
+
+This is the original benchmark workload. It repeats the sequence five times
+with a reset before each pass. The new launcher remembers the last 16
+distinct transitions, so the four replays benefit from cache hits. Use the
+first table to judge a fresh session.
+
+| Items | SearchLib | Previous array | Current | vs. previous | vs. SearchLib |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 4.94 | 1.66 | 0.20 | 8.30× | **24.68×** |
+| 10,000 | 51.64 | 15.50 | 0.96 | 16.20× | **53.96×** |
+| 50,000 | 793.38 | 96.51 | 5.96 | 16.19× | **133.07×** |
+| 100,000 | 2,147.54 | 282.52 | 18.85 | 14.99× | **113.93×** |
+| 500,000 | 11,132.45 | 1,935.66 | 112.72 | 17.17× | **98.76×** |
+| 1,000,000 | 21,635.23 | 3,967.84 | 237.91 | 16.68× | **90.94×** |
 
 [Raw timings in microseconds](benchmarks/results.csv) · [Comparison script](benchmarks/compare.py) · [Workload](Bench.lean)
 
 <details>
-<summary>Method and reproduction</summary>
+<summary>Load times, method and reproduction</summary>
 
-Both native binaries used Lean 4.29.1 on Linux x86-64 (AMD EPYC 9V74).
-Each size ran five times per implementation, alternating which ran first.
-Speedups divide the upstream median by the array median before rounding.
+Loading includes parsing and filling the first eight slots. Times are in milliseconds.
 
-The index cycles through 12 names with unique numeric suffixes. Loading
-includes parsing and filling the first eight slots. Each run resets the
-screen five times and replays the same 12 edits after each reset, including
-refinements, backspacing, a miss and a Unicode query. Edit timings include
-resets and rendering the visible IDs. Corpus generation is outside the timer.
-Results depend on hardware, the match distribution and the query sequence.
+| Items | SearchLib | Previous array | Current |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 0.97 | 0.59 | 0.57 |
+| 10,000 | 8.27 | 4.96 | 3.84 |
+| 50,000 | 50.41 | 29.70 | 26.03 |
+| 100,000 | 119.52 | 58.75 | 54.77 |
+| 500,000 | 869.21 | 322.52 | 299.63 |
+| 1,000,000 | 1,483.31 | 662.36 | 465.66 |
+
+All three native binaries used Lean 4.29.1 on Linux x86-64 (AMD EPYC 9V74).
+Each size ran three times per implementation, rotating the order so each ran
+first once. Speedups divide the baseline median by the current median before
+rounding. All three implementations returned byte-identical screen IDs after
+every edit in all 18 comparisons.
+
+The synthetic index cycles through 12 names with unique numeric suffixes.
+That distribution puts many prefix matches near the front. Results will vary
+with index order, query history and hardware. Edit timings include resets and
+rendering the visible IDs. Corpus generation and loading are outside the edit timer.
 
 From a full Git clone with elan, Python 3 and tar installed, run
 
@@ -65,11 +97,31 @@ From a full Git clone with elan, Python 3 and tar installed, run
 python3 benchmarks/compare.py > timings.csv
 ```
 
-The script builds the same benchmark against the original library in
-[the first commit](https://github.com/happyfellow-one/BetterSearchLib/commit/e5c288efb2e8d4c18fbeb0d4da056f7b78a9e92d)
-and the current checkout. It stops if any pair returns different screen IDs.
+The script builds the same benchmark against the [original library](https://github.com/happyfellow-one/BetterSearchLib/commit/e5c288efb2e8d4c18fbeb0d4da056f7b78a9e92d),
+the [previous array version](https://github.com/happyfellow-one/BetterSearchLib/commit/8372f1de237d7ccdc233772647ab6e3ad1b021b3)
+and your checkout. It stops if the screens differ.
 
 </details>
+
+## How the launcher saves work
+
+SearchLib gives every item in the index a fair hearing. Admirable public
+policy. A little generous for an eight-row dropdown.
+
+* **Keep the survivors.** If they fill the screen, the index gets the day off.
+* **Check the first 256 items for prefixes.** Prefix matches outrank every
+  other new candidate. Once they fill the vacancies, nothing later can
+  change the answer. Lean proves this in `quickStep_eq`.
+* **Fall back when necessary.** If the window comes up short, search all
+  candidates. A refinement can reuse the last complete match set.
+* **Remember the previous screen as well as the query.** The same text can
+  produce different results depending on which items were pinned. Each cached
+  transition carries a proof of its answer. Lean erases the proof at runtime.
+  Replacing the index discards the history and the previous candidate pool.
+
+Our first array port also ranked the entire field whenever a seat opened.
+Apparently a linked list can be removed in one commit and its work ethic
+can survive for several more.
 
 ## Build and test
 
@@ -85,7 +137,18 @@ lake build bench
 On Apple Silicon with macOS 14 or newer and the Xcode command line tools,
 run `app/build.sh` to build the launcher locally.
 
-## Use the engine
+## Use the fast launcher
+
+```lean
+import SearchLib.Launcher
+
+open SearchLib.Launcher
+
+def bar := setIndex (new 2) "1\tnotes\n2\tsafari\n3\tsettings"
+#eval screen (type bar "sa") -- "2"
+```
+
+## Use the generic engine
 
 ```lean
 import SearchLib
@@ -127,9 +190,17 @@ relations inside erased proofs. Search, text scans and the launcher execute on a
 * [Text](SearchLib/Matchers/Text.lean) proves the indexed scans against subsequence,
   prefix and infix relations. [Launcher.rank_eq](SearchLib/Launcher.lean) verifies
   one-pass grouping against the original three-filter order.
+* [Launcher](SearchLib/Launcher.lean) proves that typing, replacing the index
+  and resetting have the same effect as the generic engine via `type_correct`,
+  `setIndex_correct` and `reset_correct`.
 
-A refinement scans the previous cache. Other edits scan the index. The engine
-maintains the entire matching cache even with a full screen. When slots open,
-the launcher ranks the full candidate array. Exclusion checks cost up to k
-item comparisons per visited candidate, intended for small screens. Substring
-matching can take query length times key length in the worst case.
+The fast path is specific to the launcher's ranking policy. Arbitrary rankers
+still use the generic engine and its eager cache. Lean callers can use
+`Launcher.State.model` to obtain that engine from the new launcher state.
+Reading `state.cache` explicitly rebuilds the full match array. The C interface
+is unchanged.
+
+A fresh query with few prefix hits may still scan the whole index and pay
+for the window check. Exclusion checks cost up to k item comparisons per
+visited candidate. Substring matching can take query length times key length
+in the worst case.

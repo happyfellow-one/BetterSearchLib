@@ -17,12 +17,20 @@ def main (args : List String) : IO Unit := do
   let loaded ← IO.monoNanosNow
   let mut st ← initial.get
   let mut trace := ""
-  for _ in [:5] do
+  let mut first := 0
+  for round in [:5] do
     st := reset st
     for q in #["s", "sa", "saf", "sf", "s", "", "t", "tm", "ter", "xyz", "📁", ""] do
       st := type st q
       trace := trace ++ "[" ++ screen st ++ "]"
+    if round == 0 then
+      -- Force the first pass before reading the clock, including its final screen.
+      let checkpoint ← IO.mkRef (st, trace)
+      first := (← IO.monoNanosNow) - loaded
+      let saved ← checkpoint.get
+      st := saved.1
+      trace := saved.2
   let output ← IO.mkRef trace
   let stop ← IO.monoNanosNow
-  IO.eprintln s!"load {(loaded-start)/1000} µs, 60 edits {(stop-loaded)/1000} µs"
+  IO.eprintln s!"load {(loaded-start)/1000} µs, first 12 {first/1000} µs, 60 edits {(stop-loaded)/1000} µs"
   IO.println (← output.get)

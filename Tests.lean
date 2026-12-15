@@ -35,7 +35,39 @@ private def checkScreen (s : State) (want : String) : IO Unit := do
   unless screen s == want do
     throw <| IO.userError s!"expected {repr want}, got {repr (screen s)}"
 
+-- Compare the native launcher against the generic specification on both
+-- sides of the probe boundary, through misses, refinements and FIFO eviction.
+private def checkTransitions : IO Unit := do
+  let mut data := "0\tcab\n1\ta-b\n"
+  for i in [2:256] do
+    data := data ++ toString i ++ "\tzeta\n"
+  data := data ++ "256\tabacus\n257\tabc\n258\tabcd\n259\t📁ab"
+  let mut live := setIndex (new 3) data
+  let mut spec := (Engine.empty 3 #[]).setIndex matcher ranker (parseItems data)
+  let queries := #["zz", "ab", "abc", "abcd", "z", "a", "ab", "📁", "a", "z", "a",
+    "", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "zz", "ab"]
+  for _ in [:2] do
+    for q in queries do
+      live := type live q
+      spec := spec.type matcher ranker (q.foldl Array.push #[])
+      unless live.screen == spec.screen && live.recent.size ≤ 16 do
+        throw <| IO.userError s!"transition mismatch for {q}"
+    live := reset live
+    spec := spec.reset matcher
+  -- Same empty screen and query, but a different index must give a fresh result.
+  let blank := type live "zz"
+  checkScreen (type blank "ab") "256\n257\n258"
+  let replaced := setIndex blank "900\tab"
+  unless replaced.recent.isEmpty do throw <| IO.userError "stale history"
+  checkScreen (type replaced "ab") "900"
+  -- A different pinned screen must invalidate a query-only lookup.
+  let first := setIndex (new 1) "1\tab\n2\tac"
+  let again := type (type first "a") "ac"
+  checkScreen (type again "a") "2"
+  checkScreen (type (reset again) "a") "1"
+
 def main : IO Unit := do
+  checkTransitions
   let data := "1\txaxb\n2\tcab\n3\tabc\n4\tabc\n5\t📁文件\ninvalid\nx\tbad\n9\ta\tb"
   let initial := setIndex (new 3) data
   checkScreen initial "1\n2\n3"
