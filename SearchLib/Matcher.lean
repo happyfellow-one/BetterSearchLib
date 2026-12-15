@@ -1,3 +1,4 @@
+-- Modified from kiranandcode/searchlib bd8e3e4 for the array-based port.
 /-!
 # Matchers
 
@@ -7,7 +8,7 @@ typing more never makes an item match that did not match before.
 
 `Matcher Q α` packages the test with a refinement relation on queries and a
 proof of that property. `SearchLib/Matchers/Text.lean` has three matchers
-over character lists: fuzzy (subsequence), prefix and substring.
+over character arrays: fuzzy (subsequence), prefix and substring.
 -/
 
 namespace SearchLib

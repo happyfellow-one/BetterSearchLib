@@ -1,6 +1,7 @@
+-- Modified from kiranandcode/searchlib bd8e3e4 for the array-based port.
 /-! List facts the search theorems are built from. -/
 
-namespace SearchLib
+namespace SearchLib.Reference
 
 variable {α : Type}
 
@@ -44,4 +45,4 @@ theorem filter_true_id (l : List α) : l.filter (fun _ => true) = l := by
   | nil => rfl
   | cons y l ih => simp [ih]
 
-end SearchLib
+end SearchLib.Reference

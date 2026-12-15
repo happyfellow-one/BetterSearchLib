@@ -1,3 +1,4 @@
+-- Modified from kiranandcode/searchlib bd8e3e4 for the array-based port.
 import SearchLib.Step
 
 /-!
@@ -20,29 +21,29 @@ structure SubRanker (Q α : Type) where
   subset : ∀ {q xs x}, x ∈ rank q xs → x ∈ xs
 
 structure Engine (Q α : Type) where
-  index : List α
+  index : Array α
   k : Nat
   query : Q
   /-- the matches of `query`, kept so a refinement can re-filter them -/
-  cache : List α
-  screen : List α
+  cache : Array α
+  screen : Array α
 
 namespace Engine
 
 variable (m : Matcher Q α) (r : SubRanker Q α)
 
-/-- `step` with its candidate list passed in. -/
-def stepWith (k : Nat) (screen : List α) (q' : Q) (cands : List α) : List α :=
+/-- `step` with its candidate array passed in. -/
+def stepWith (k : Nat) (screen : Array α) (q' : Q) (cands : Array α) : Array α :=
   let keep := screen.filter (m.hits q')
-  (keep ++ (r.rank q' cands).filter (fun x => x ∉ keep)).take k
+  fill keep k fun _ => r.rank q' cands
 
 /-- What the engine keeps true. -/
 def Inv (e : Engine Q α) : Prop :=
-  e.cache = e.index.filter (m.hits e.query) ∧ e.screen.length ≤ e.k ∧
+  e.cache = e.index.filter (m.hits e.query) ∧ e.screen.size ≤ e.k ∧
     ∀ x ∈ e.screen, m.hits e.query x = true
 
 /-- A fresh engine with nothing indexed. -/
-def empty (k : Nat) (q : Q) : Engine Q α := ⟨[], k, q, [], []⟩
+def empty (k : Nat) (q : Q) : Engine Q α := ⟨#[], k, q, #[], #[]⟩
 
 /-- A keystroke, or any edit to the query. -/
 def type (e : Engine Q α) (q' : Q) : Engine Q α :=
@@ -51,7 +52,7 @@ def type (e : Engine Q α) (q' : Q) : Engine Q α :=
   { e with query := q', cache := cands, screen := stepWith m r e.k e.screen q' cands }
 
 /-- New or late results; the query is unchanged. -/
-def setIndex (e : Engine Q α) (index : List α) : Engine Q α :=
+def setIndex (e : Engine Q α) (index : Array α) : Engine Q α :=
   let cands := index.filter (m.hits e.query)
   { e with index, cache := cands, screen := stepWith m r e.k e.screen e.query cands }
 
@@ -60,15 +61,16 @@ def reset [m.HasTop] (e : Engine Q α) : Engine Q α :=
   { e with query := (Matcher.HasTop.top m), cache := e.index, screen := e.index.take e.k }
 
 omit [DecidableEq α] in
-theorem filter_hits_mem {l : List α} {q : Q} : ∀ y ∈ l.filter (m.hits q), m.hits q y = true :=
-  fun _ hy => (List.mem_filter.mp hy).2
+theorem filter_hits_mem {l : Array α} {q : Q} : ∀ y ∈ l.filter (m.hits q), m.hits q y = true :=
+  fun _ hy => (Array.mem_filter.mp hy).2
 
-theorem stepWith_hits (k : Nat) (screen : List α) (q' : Q) (cands : List α)
+theorem stepWith_hits (k : Nat) (screen : Array α) (q' : Q) (cands : Array α)
     (hc : ∀ y ∈ cands, m.hits q' y = true) :
     ∀ x ∈ stepWith m r k screen q' cands, m.hits q' x = true := by
   intro x hx
-  have hx' := List.mem_of_mem_take hx
-  simp only [List.mem_append, List.mem_filter] at hx'
+  simp only [stepWith, fill_eq] at hx
+  have hx' := mem_take hx
+  simp only [Array.mem_append, Array.mem_filter] at hx'
   rcases hx' with ⟨_, h⟩ | ⟨h, _⟩
   · exact h
   · exact hc x (r.subset h)
@@ -89,14 +91,14 @@ theorem type_correct (e : Engine Q α) (he : e.Inv m) (q' : Q) :
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [type, hcands]; rfl
   · simp only [type, hcands]
-  · exact List.length_take_le _ _
+  · simp only [type, stepWith, fill_eq]; exact take_le _ _
   · simp only [type, hcands]; exact stepWith_hits m r _ _ _ _ (filter_hits_mem m)
 
 /-- Late results run `step` with the same query and keep the invariant. -/
-theorem setIndex_correct (e : Engine Q α) (index : List α) :
+theorem setIndex_correct (e : Engine Q α) (index : Array α) :
     (e.setIndex m r index).screen = step m r.rank index e.k e.screen e.query ∧
       (e.setIndex m r index).Inv m :=
-  ⟨rfl, rfl, List.length_take_le _ _, stepWith_hits m r _ _ _ _ (filter_hits_mem m)⟩
+  ⟨rfl, rfl, (by simp only [setIndex, stepWith, fill_eq]; exact take_le _ _), stepWith_hits m r _ _ _ _ (filter_hits_mem m)⟩
 
 omit [DecidableEq α] in
 /-- Opening shows the stateless screen (the recents) and sets up the invariant. -/
@@ -106,7 +108,7 @@ theorem reset_correct [m.HasTop] (e : Engine Q α) :
   · simp only [reset]
     have := m.hits_top_eq
     rw [this, filter_true_id]
-  · exact List.length_take_le _ _
+  · exact take_le _ _
   · intro x _; exact Matcher.HasTop.hits_top (m := m) x
 
 /-! The user-facing guarantees, for the engine. -/
@@ -116,14 +118,14 @@ theorem no_vanishing (e : Engine Q α) (he : e.Inv m) (q' : Q) {x : α}
   rw [(type_correct m r e he q').1]
   exact step_no_vanishing m r.rank e.index e.k e.screen q' he.2.1 hx hm
 
-theorem head_stays (e : Engine Q α) (he : e.Inv m) (q' : Q) {x : α} {rest : List α}
-    (hs : e.screen = x :: rest) (hm : m.hits q' x = true) :
-    (e.type m r q').screen.head? = some x := by
+theorem head_stays (e : Engine Q α) (he : e.Inv m) (q' : Q) {x : α}
+    (hs : e.screen[0]? = some x) (hm : m.hits q' x = true) :
+    (e.type m r q').screen[0]? = some x := by
   rw [(type_correct m r e he q').1]
   exact step_head m r.rank e.index e.k e.screen q' he.2.1 hs hm
 
-theorem late_results (e : Engine Q α) (he : e.Inv m) (index : List α) :
-    e.screen <+: (e.setIndex m r index).screen := by
+theorem late_results (e : Engine Q α) (he : e.Inv m) (index : Array α) :
+    Prefix e.screen (e.setIndex m r index).screen := by
   rw [(setIndex_correct m r e index).1]
   exact step_late_results m r.rank index e.k e.screen e.query he.2.1 he.2.2
 
