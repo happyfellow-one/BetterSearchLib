@@ -14,4 +14,4 @@ lean_exe bench where
 
 @[test_driver]
 lean_exe tests where
-  root := `Tests
+  root := `testis

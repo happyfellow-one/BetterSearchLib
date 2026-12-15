@@ -173,7 +173,7 @@ then other contiguous matches, then remaining fuzzy matches. Upstream's
 
 ## Proofs and behavior
 
-[Tests.lean](Tests.lean) checks all 26 upstream theorem names and exercises edits,
+[testis.lean](testis.lean) checks all 26 upstream theorem names and exercises edits,
 late arrivals, Unicode, malformed records, duplicate items and zero capacity.
 Array statements use `.size`, `[0]?` and `Prefix`. List views express mathematical
 relations inside erased proofs. Search, text scans and the launcher execute on arrays.
