@@ -31,6 +31,13 @@ open SearchLib SearchLib.Launcher
 #check Engine.late_results
 #check Launcher.new_inv
 
+-- Guarantees over whole edit sequences and launcher sessions.
+#check Engine.survivors_first
+#check Session.run_inv
+#check Session.cache_independent
+#check Session.reset_forgets
+#check Session.history_bound
+
 private def checkScreen (s : State) (want : String) : IO Unit := do
   unless screen s == want do
     throw <| IO.userError s!"expected {repr want}, got {repr (screen s)}"

@@ -129,5 +129,22 @@ theorem late_results (e : Engine Q α) (he : e.Inv m) (index : Array α) :
   rw [(setIndex_correct m r e index).1]
   exact step_late_results m r.rank index e.k e.screen e.query he.2.1 he.2.2
 
+/-- Across any sequence of edits, the original rows matching every query
+    still lead the screen, in order and with their original multiplicities. -/
+theorem survivors_first (e : Engine Q α) (he : e.Inv m) (qs : List Q) :
+    Prefix (e.screen.filter fun x => qs.all fun q => m.hits q x)
+      (qs.foldl (fun s q => s.type m r q) e).screen := by
+  induction qs generalizing e with
+  | nil => simp [Prefix, filter_true_id]
+  | cons q qs ih =>
+    obtain ⟨hs, hi⟩ := type_correct m r e he q
+    have hp := step_stable m r.rank e.index e.k e.screen q he.2.1
+    rw [← hs] at hp
+    obtain ⟨tail, ht⟩ := hp
+    apply List.IsPrefix.trans _ (ih _ hi)
+    refine ⟨tail.filter (fun x => qs.all fun p => m.hits p x), ?_⟩
+    simp only [Array.toList_filter, ← ht, List.filter_append, List.filter_filter,
+      List.all_cons, Bool.and_comm]
+
 end Engine
 end SearchLib

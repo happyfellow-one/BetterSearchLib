@@ -254,4 +254,80 @@ theorem reset_correct (s : State) : (reset s).model = s.model.reset matcher := b
   rw [h, filter_true_id]
   rfl
 
+namespace Session
+
+/-- The three operations on an open launcher, in chronological order. -/
+inductive Event where
+  | query (text : String)
+  | replace (packed : String)
+  | reopen
+
+def applyEvent (s : State) : Event → State
+  | .query q => type s q
+  | .replace xs => setIndex s xs
+  | .reopen => reset s
+
+def run (s : State) (events : List Event) := events.foldl applyEvent s
+
+/-- Every reachable screen fits its capacity and contains only matches. -/
+theorem run_inv (s : State) (hs : s.Inv matcher) (events : List Event) :
+    (run s events).Inv matcher := by
+  induction events generalizing s with
+  | nil => exact hs
+  | cons e es ih =>
+    apply ih (applyEvent s e)
+    change (applyEvent s e).model.Inv matcher
+    cases e with
+    | query q =>
+      rw [applyEvent, type_correct]
+      exact (Engine.type_correct matcher ranker _ hs _).2
+    | replace xs =>
+      rw [applyEvent, setIndex_correct]
+      exact (Engine.setIndex_correct matcher ranker _ _).2
+    | reopen =>
+      rw [applyEvent, reset_correct]
+      exact (Engine.reset_correct matcher _).2
+
+/-- Neither the candidate pool nor the FIFO can influence any future screen. -/
+theorem cache_independent (a b : State) (h : a.model = b.model) (events : List Event) :
+    (run a events).model = (run b events).model := by
+  induction events generalizing a b with
+  | nil => exact h
+  | cons e es ih =>
+    apply ih (applyEvent a e) (applyEvent b e)
+    cases e <;> simp only [applyEvent, type_correct, setIndex_correct, reset_correct, h]
+
+/-- Reopening erases the visible effect of all prior edits, even on later queries. -/
+theorem reset_forgets (a b : State) (hi : a.index = b.index) (hk : a.k = b.k)
+    (events : List Event) :
+    screen (run (reset a) events) = screen (run (reset b) events) := by
+  have hm : (reset a).model = (reset b).model := by
+    simp only [reset, State.model, hi, hk]
+  exact congrArg (fun e => renderIds e.screen)
+    (cache_independent _ _ hm events)
+
+private theorem edit_bound (s : State) (q : Array Char) (h : s.recent.size ≤ 16) :
+    (edit s q).recent.size ≤ 16 := by
+  simp only [edit]
+  split
+  · exact h
+  · simp only [Array.size_push]
+    split <;> simp <;> omega
+
+/-- A session of any length uses at most sixteen transition slots. -/
+theorem history_bound (k : UInt32) (events : List Event) :
+    (run (new k) events).recent.size ≤ 16 := by
+  suffices ∀ s : State, s.recent.size ≤ 16 → (run s events).recent.size ≤ 16 from
+    this (new k) (Nat.zero_le _)
+  induction events with
+  | nil => exact fun _ h => h
+  | cons e es ih =>
+    intro s h
+    apply ih (applyEvent s e)
+    cases e with
+    | query q => exact edit_bound s _ h
+    | replace xs => exact Nat.zero_le _
+    | reopen => exact h
+
+end Session
 end SearchLib.Launcher
