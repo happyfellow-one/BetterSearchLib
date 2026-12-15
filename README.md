@@ -2,15 +2,32 @@
 
 like search lib but much better
 
-A Lean 4 search engine that keeps matching results pinned across edits and late updates.
-The index, cache, screen, ranker inputs and outputs, queries and name keys are arrays.
-The original macOS launcher and C ABI are included.
+Kiran Gopinathan’s [SearchLib](https://github.com/kiranandcode/searchlib)
+proves something every search bar ought to promise. If the result you’re
+about to click still matches as you type, it stays on screen.
+
+We kept all 26 theorems. Fortunately, keeping the linked lists was never
+one of the guarantees.
+
+BetterSearchLib grew out of about five minutes of prompting ChatGPT.
+The original library deserves credit for making the brief so short.
+Its Lean 4 proofs spelled out exactly what the rewrite had to preserve.
+
+The index, cache, screen, ranker inputs and outputs, queries and name keys
+now use arrays. When every visible item still matches and the screen is
+full, the engine politely declines to rank a million candidates for zero
+available seats.
 
 This is an Apache-2.0 derivative of Kiran Gopinathan's
 [SearchLib at bd8e3e4](https://github.com/kiranandcode/searchlib/tree/bd8e3e4df5044d45f6195d30484ee06b6be4b7e1).
+It includes the original macOS launcher and C ABI.
 The Lean library keeps the SearchLib namespace. Use it in place of the upstream package.
 
 ## Benchmarks
+
+At one million items, SearchLib took 22.66 seconds to process 60 edits.
+BetterSearchLib took 4.17 seconds. Both showed exactly the same results,
+so we’ve taken the liberty of returning the other 18.49 seconds to the user.
 
 Each row compares the original list implementation with BetterSearchLib on
 the same synthetic index. Times are medians in **milliseconds**. The edit
