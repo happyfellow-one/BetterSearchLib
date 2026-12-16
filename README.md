@@ -9,7 +9,7 @@ if we can figure out how to monetize a theorem.
 
 Kiran Gopinathan’s [SearchLib](https://github.com/kiranandcode/searchlib)
 had a lovely idea. If the result you’re about to click still matches as
-you type, it should stay on screen. Then he proved it.
+you type, it should stay on screen. Then she proved it.
 
 We kept all **26 upstream theorems**, added **five new guarantees about
 whole sessions** below, and let the linked lists pursue other opportunities.
